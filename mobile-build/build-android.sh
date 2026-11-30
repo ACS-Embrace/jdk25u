@@ -4,9 +4,7 @@
 #
 # Toolchain: Android NDK 28.2.13676358 (clang), API level 28, boot and build JDK Temurin 25 (Linux x64),
 #            GNU Make and Autoconf from Ubuntu.
-# Source: this branch (jdk25u tag jdk-25.0.5.0.3-ga plus the commits on top).
-# Note: the libraries used in the experiment so far were built from tag jdk-25.0.5-ga (25.0.5.0.2) with
-# the same changes; a rebuild from this branch is pending.
+# Source: this branch (jdk25u tag jdk-25.0.5.1-ga plus the commits on top), for GraalVM 25.6.5.1.
 
 set -e
 SRC=${SRC:-$PWD}                      # this repository
@@ -46,7 +44,7 @@ for a in $(find "$SRC/build/android-linux-aarch64/support/native" -name '*.a' | 
     d="$W/obj/jdk/$(basename "$a" .a)"; mkdir -p "$d"; ( cd "$d" && "$AR" x "$a" )
 done
 # 2. GraalVM 25's own C support objects (libchelper, the JVM shim, libcontainer), compiled for Android
-#    arm64 from oracle/graal tag vm-25.5.5.0.3 (SVM_CLIBS points at the compiled objects)
+#    arm64 from oracle/graal tag vm-25.6.5.1 (SVM_CLIBS points at the compiled objects)
 cp "$SVM_CLIBS"/libchelper/*.o "$SVM_CLIBS"/jvm/*.o "$SVM_CLIBS"/libcontainer/*.o "$W/obj/svm/"
 # 3. four objects kept from Gluon's javaStaticSdk 24-2.1 android-aarch64 libvmone.a
 ( cd "$W/obj/gluon" && "$AR" x "$GLUON_VMONE" AccessController.o SecurityManager.o dummy.o debug.o )

@@ -5,8 +5,11 @@ GraalVM Native Image builds for Android and iOS. It is an experiment, not a rele
 
 ## What the branch contains
 
-- **Base:** `openjdk/jdk25u` tag `jdk-25.0.5.0.3-ga`, the JDK release that GraalVM Community
-  `25.5.5.0.3` is built on. The static libraries must come from the same JDK release as the GraalVM.
+- **Base:** `openjdk/jdk25u` tag `jdk-25.0.5.1-ga`, the JDK release that GraalVM Community
+  `25.6.5.1` (25 Innovation 6) is built on. The static libraries must come from the same JDK release
+  as the GraalVM, and GraalVM's C support objects must be compiled from the matching GraalVM tag
+  (`vm-25.6.5.1`). The earlier branch `experiment/jdk25.0.5-mobile` has the same changes on
+  `jdk-25.0.5.0.3-ga`, for GraalVM `25.5.5.0.3`.
 - **OpenJDK Mobile's build support:** the changes from `openjdk/mobile` for JDK 25
   (`c59e44a7a..73d1892dc`), carried onto the release tag. Differences from that diff:
   - `.jcheck/conf` is not changed (repository metadata only).

@@ -1,4 +1,5 @@
 #!/bin/bash
+# On branch experiment/jdk25.0.5.1-mobile: use tag jdk-25.0.5.1-ga and GraalVM tag vm-25.6.5.1 in place of the .0.3 ones below.
 # JDK 25.0.5.0.3 static libraries for iOS arm64 (device), as built on the Mac on 17 Nov 2026
 # for the Embrace GraalVM 25 iOS experiment. Experiment only.
 #
