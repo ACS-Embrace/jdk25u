@@ -20,7 +20,9 @@ GraalVM Native Image builds for Android and iOS. It is an experiment, not a rele
 
 ## Building
 
-- `build-android.sh`: configure, `make static-libs` and the combined `libvmone.a` for Android arm64.
+- `build-android.sh`: configure, `make static-libs`, and the folder Substrate is given as `-Djavalibspath`
+  for Android arm64: the combined `libvmone.a` Substrate links, and for GraalVM 25.6 each JDK JNI library
+  as `lib<name>.a` with a `lib<name>.a.symbols` manifest plus `libjvm.a`, which native-image checks.
 - `build-ios.sh`: the same for iOS arm64, with the Xcode and SDK versions used.
 
 Both scripts also list the non-JDK objects that go into `libvmone.a`: GraalVM's own C support code and

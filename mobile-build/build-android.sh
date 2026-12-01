@@ -5,6 +5,7 @@
 # Toolchain: Android NDK 28.2.13676358 (clang), API level 28, boot and build JDK Temurin 25 (Linux x64),
 #            GNU Make and Autoconf from Ubuntu.
 # Source: this branch (jdk25u tag jdk-25.0.5.1-ga plus the commits on top), for GraalVM 25.6.5.1.
+# Run with SRC, NDK, BOOT, HDR, SVM_CLIBS, GLUON_VMONE and GRAALVM set (see each below).
 
 set -e
 SRC=${SRC:-$PWD}                      # this repository
@@ -35,28 +36,45 @@ bash configure \
 make CONF=android-linux-aarch64 static-libs
 # Result: 24 static libraries under build/android-linux-aarch64/support/native/**.a
 
-# ---- Post-build: combine into libvmone.a for Substrate (-Djavalibspath=<dir containing libvmone.a>)
+# ---- Post-build: the folder Substrate is given with -Djavalibspath. It holds:
+#   libvmone.a, which Substrate links: every JDK object plus GraalVM's C support objects;
+#   for GraalVM 25.6 and later, each JDK JNI library as its own lib<name>.a with a lib<name>.a.symbols
+#   manifest, and libjvm.a with its manifest, which native-image checks and reads (Substrate passes the
+#   folder as -H:CLibraryPath when libjava.a.symbols is there).
+# GRAALVM points at the GraalVM 25.6 home: its linux-amd64 manifests give each library's dependencies
+# and JNI symbols, kept where our Android archive defines the symbol.
+GRAALVM=${GRAALVM:?set GRAALVM to the GraalVM 25.6 home}
 W=${W:-$SRC/build/vmone}; OUT=$W/android-aarch64/lib
-AR=$TC/bin/llvm-ar
-rm -rf "$W/obj" "$OUT"; mkdir -p "$W/obj/jdk" "$W/obj/svm" "$W/obj/gluon" "$W/obj/fallback" "$OUT"
+AR=$TC/bin/llvm-ar; NM=$TC/bin/llvm-nm
+NATIVE=$SRC/build/android-linux-aarch64/support/native
+rm -rf "$W/obj" "$OUT"; mkdir -p "$W/obj/jdk" "$W/obj/svm" "$W/obj/gluon" "$OUT"
 # 1. every object from every JDK static library, one folder per library so equal names do not collide
-for a in $(find "$SRC/build/android-linux-aarch64/support/native" -name '*.a' | sort); do
+for a in $(find "$NATIVE" -name '*.a' | sort); do
     d="$W/obj/jdk/$(basename "$a" .a)"; mkdir -p "$d"; ( cd "$d" && "$AR" x "$a" )
 done
-# 2. GraalVM 25's own C support objects (libchelper, the JVM shim, libcontainer), compiled for Android
-#    arm64 from oracle/graal tag vm-25.6.5.1 (SVM_CLIBS points at the compiled objects)
+# 2. GraalVM's own C support objects (libchelper, the JVM shim, libcontainer), compiled for Android
+#    arm64 from oracle/graal tag vm-25.6.5.1 (SVM_CLIBS points at the compiled objects). GraalVM 25.6's
+#    JVM shim defines JVM_GetManagement, so the fallback the 25.5 build needed is gone.
 cp "$SVM_CLIBS"/libchelper/*.o "$SVM_CLIBS"/jvm/*.o "$SVM_CLIBS"/libcontainer/*.o "$W/obj/svm/"
 # 3. four objects kept from Gluon's javaStaticSdk 24-2.1 android-aarch64 libvmone.a
 ( cd "$W/obj/gluon" && "$AR" x "$GLUON_VMONE" AccessController.o SecurityManager.o dummy.o debug.o )
-# 4. fallback for JVM_GetManagement, which libmanagement references and GraalVM 25's JVM shim does not
-#    define (Substrate defines it for iOS in ios/JvmFuncsFallbacks.c)
-cat > "$W/obj/fallback/android_jvm_fallbacks.c" <<'EOC'
-#include <stdio.h>
-#include <stddef.h>
-void* JVM_GetManagement(int version) {
-    fputs("JVM_GetManagement called: unimplemented\n", stderr);
-    return NULL;
-}
-EOC
-"$TC/bin/aarch64-linux-android$API-clang" -c -fPIC -O2 -o "$W/obj/fallback/android_jvm_fallbacks.o" "$W/obj/fallback/android_jvm_fallbacks.c"
 "$AR" rcs "$OUT/libvmone.a" $(find "$W/obj" -name '*.o' | sort)
+# 4. per-library archives and manifests for GraalVM 25.6
+manifest() { # $1 archive, $2 GraalVM's linux-amd64 manifest (may be missing), $3 output
+    local defined; defined=$("$NM" --defined-only -g "$1" 2>/dev/null | awk 'NF==3{print $3}' | sort -u)
+    { # a library may have no dependencies or no JNI symbols, so an empty grep is not a failure
+        if [ -f "$2" ]; then
+            grep '^dependency:' "$2" || true
+            grep -v '^dependency:' "$2" | grep -v '^$' | grep -Fxf <(echo "$defined") || true
+        else echo "$defined" | grep -E '^(Java_|JNI_On|JVM_)' || true; fi
+    } > "$3"
+}
+HOST=$GRAALVM/lib/static/linux-amd64/glibc
+for a in $(find "$NATIVE" -path '*/static/*.a' | sort); do
+    n=$(basename "$a"); cp "$a" "$OUT/$n"; manifest "$a" "$HOST/$n.symbols" "$OUT/$n.symbols"
+done
+"$AR" rcs "$OUT/libjvm.a" "$SVM_CLIBS"/jvm/*.o
+manifest "$OUT/libjvm.a" "$GRAALVM/lib/svm/clibraries/linux-amd64/glibc/libjvm.a.symbols" "$OUT/libjvm.a.symbols"
+for d in $(grep -h '^dependency:' "$OUT"/*.symbols | sort -u | cut -d: -f2); do
+    [ -f "$OUT/lib$d.a" ] || { echo "missing archive for dependency $d" >&2; exit 1; }
+done
